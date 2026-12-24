@@ -8,6 +8,7 @@ import { PortfolioTabs } from './components/PortfolioTabs';
 import { WatchlistPanel } from './components/WatchlistPanel';
 import { ReplayControls } from './components/ReplayControls';
 import { AICoachPanel } from './components/AICoachPanel';
+import { WorkspaceGrid } from './components/WorkspaceGrid';
 import type { ReplayClock } from './types';
 import { useMarketStream } from './hooks/useMarketStream';
 
@@ -47,6 +48,56 @@ export default function App() {
     stream.resetLocalAccount(activeAccount.account_id, resetAcc);
   };
 
+  const workspaceItems = [
+    {
+      id: 'watchlist', title: '自选列表', cols: 3, rows: 7,
+      content: <WatchlistPanel
+        quotes={mode === 'REPLAY' ? stream.replayQuotes : stream.quotes}
+        selectedSymbol={selectedSymbol}
+        onSelectSymbol={setSelectedSymbol}
+        onAddSymbol={handleAddSymbol}
+      />,
+    },
+    {
+      id: 'chart', title: 'K 线图表', cols: 6, rows: 5,
+      content: <ChartPanel
+        symbol={selectedSymbol}
+        quote={(mode === 'REPLAY' ? stream.replayQuotes : stream.quotes)[selectedSymbol]}
+        latestBar={stream.latestBars[`${mode}:${selectedSymbol}:1m`] ?? null}
+        latestIndicator={stream.latestIndicators[`${mode}:${selectedSymbol}:1m`] ?? null}
+        mode={mode}
+        replayEpoch={stream.replayClock?.epoch_id ?? 0}
+      />,
+    },
+    {
+      id: 'order-ticket', title: '下单面板', cols: 3, rows: 5,
+      content: <OrderTicket
+        account={activeAccount}
+        symbol={selectedSymbol}
+        quote={(mode === 'REPLAY' ? stream.replayQuotes : stream.quotes)[selectedSymbol]}
+        onOrderResult={() => {}}
+      />,
+    },
+    {
+      id: 'portfolio', title: '账户与持仓', cols: 9, rows: 3,
+      content: <PortfolioTabs
+        account={activeAccount}
+        positions={accountPositions}
+        orders={accountOrders}
+        fills={accountFills}
+        onSelectSymbol={setSelectedSymbol}
+      />,
+    },
+    {
+      id: 'replay', title: '回溯控制', cols: 9, rows: 2,
+      content: <ReplayControls clock={replayClock} onClock={setReplayClock} onReturnLive={() => setMode('LIVE')} />,
+    },
+    {
+      id: 'ai-coach', title: 'AI 交易教练', cols: 12, rows: 4,
+      content: <AICoachPanel evaluations={stream.evaluations.filter((e) => e.mode === mode)} />,
+    },
+  ];
+
   return (
     <div className="app-shell">
       <HeaderBar
@@ -61,41 +112,7 @@ export default function App() {
       />
 
       <div className="mode-switch"><button className={mode === 'LIVE' ? 'active' : ''} onClick={() => setMode('LIVE')}>实时模拟</button><button className={mode === 'REPLAY' ? 'active' : ''} onClick={() => setMode('REPLAY')}>历史回溯</button><span>{mode === 'REPLAY' ? '回溯订单和资金与实时沙盒隔离' : '实时行情与模拟账户'}</span></div>
-      <main className="workspace">
-        <WatchlistPanel
-          quotes={mode === 'REPLAY' ? stream.replayQuotes : stream.quotes}
-          selectedSymbol={selectedSymbol}
-          onSelectSymbol={setSelectedSymbol}
-          onAddSymbol={handleAddSymbol}
-        />
-
-        <ChartPanel
-          symbol={selectedSymbol}
-          quote={(mode === 'REPLAY' ? stream.replayQuotes : stream.quotes)[selectedSymbol]}
-          latestBar={stream.latestBars[`${mode}:${selectedSymbol}:1m`] ?? null}
-          latestIndicator={stream.latestIndicators[`${mode}:${selectedSymbol}:1m`] ?? null}
-          mode={mode}
-          replayEpoch={stream.replayClock?.epoch_id ?? 0}
-        />
-
-        <OrderTicket
-          account={activeAccount}
-          symbol={selectedSymbol}
-          quote={(mode === 'REPLAY' ? stream.replayQuotes : stream.quotes)[selectedSymbol]}
-          onOrderResult={() => {}}
-        />
-
-        <PortfolioTabs
-          account={activeAccount}
-          positions={accountPositions}
-          orders={accountOrders}
-          fills={accountFills}
-          onSelectSymbol={setSelectedSymbol}
-        />
-      </main>
-
-      <ReplayControls clock={replayClock} onClock={setReplayClock} onReturnLive={() => setMode('LIVE')} />
-      <AICoachPanel evaluations={stream.evaluations.filter((e) => e.mode === mode)} />
+      <WorkspaceGrid items={workspaceItems} />
 
       <AlertsDrawer
         open={alertsOpen}
