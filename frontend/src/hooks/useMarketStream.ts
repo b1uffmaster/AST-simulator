@@ -109,7 +109,15 @@ export function useMarketStream(): StreamState {
             setOrders((prev) => prev.filter((o) => !o.account_id.startsWith('acc_replay_')));
             setFills((prev) => prev.filter((f) => !f.account_id.startsWith('acc_replay_')));
           }
-          if (msg.positions?.length) setPositions((prev) => ({ ...prev, ...Object.fromEntries((msg.positions as Position[]).map((p) => [`${p.account_id}:${p.symbol}`, p])) }));
+          if (msg.positions?.length) setPositions((prev) => {
+            const next = { ...prev };
+            for (const p of msg.positions as Position[]) {
+              const key = `${p.account_id}:${p.symbol}`;
+              if (Number(p.quantity) === 0) delete next[key];
+              else next[key] = p;
+            }
+            return next;
+          });
           if (msg.orders?.length) setOrders((prev) => [...(msg.orders as Order[]), ...prev.filter((o) => !(msg.orders as Order[]).some((n) => n.order_id === o.order_id))].slice(0, 150));
           if (msg.fills?.length) setFills((prev) => [...(msg.fills as Fill[]), ...prev.filter((f) => !(msg.fills as Fill[]).some((n) => n.fill_id === f.fill_id))].slice(0, 150));
         } else if (msg.type === 'ai_evaluation') {

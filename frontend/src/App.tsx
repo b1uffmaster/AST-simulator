@@ -25,10 +25,11 @@ export default function App() {
   const accountList = Object.values(stream.accounts).filter((a) => mode === 'REPLAY' ? a.account_id.startsWith('acc_replay_') : !a.account_id.startsWith('acc_replay_'));
 
   useEffect(() => {
-    if (accountList.length > 0 && !stream.accounts[selectedAccountId]) {
-      setSelectedAccountId(accountList[0].account_id);
-    }
-  }, [accountList.length, selectedAccountId, stream.accounts]);
+    if (accountList.length === 0 || accountList.some((account) => account.account_id === selectedAccountId)) return;
+    const previousType = stream.accounts[selectedAccountId]?.account_type;
+    const matchingType = previousType ? accountList.find((account) => account.account_type === previousType) : undefined;
+    setSelectedAccountId((matchingType ?? accountList[0]).account_id);
+  }, [mode, selectedAccountId, stream.accounts]);
 
   const activeAccount = stream.accounts[selectedAccountId];
   const accountPositions = Object.values(stream.positions).filter(
@@ -111,7 +112,7 @@ export default function App() {
         onResetAccount={handleResetAccount}
       />
 
-      <div className="mode-switch"><button className={mode === 'LIVE' ? 'active' : ''} onClick={() => setMode('LIVE')}>实时模拟</button><button className={mode === 'REPLAY' ? 'active' : ''} onClick={() => setMode('REPLAY')}>历史回溯</button><span>{mode === 'REPLAY' ? '回溯订单和资金与实时沙盒隔离' : '实时行情与模拟账户'}</span></div>
+      <div className="mode-switch"><button className={mode === 'LIVE' ? 'active' : ''} onClick={() => setMode('LIVE')}>实时模拟</button><button className={mode === 'REPLAY' ? 'active' : ''} onClick={() => setMode('REPLAY')}>历史回溯</button><span>{mode === 'REPLAY' ? '回溯资金与持仓独立于实时账户' : '实时资金与持仓独立于回溯账户'}</span></div>
       <WorkspaceGrid items={workspaceItems} />
 
       <AlertsDrawer
