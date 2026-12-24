@@ -1,0 +1,110 @@
+import { useEffect, useState } from 'react';
+import { api } from './api/client';
+import { AlertsDrawer } from './components/AlertsDrawer';
+import { ChartPanel } from './components/ChartPanel';
+import { HeaderBar } from './components/HeaderBar';
+import { OrderTicket } from './components/OrderTicket';
+import { PortfolioTabs } from './components/PortfolioTabs';
+import { WatchlistPanel } from './components/WatchlistPanel';
+import { ReplayControls } from './components/ReplayControls';
+import { AICoachPanel } from './components/AICoachPanel';
+import type { ReplayClock } from './types';
+import { useMarketStream } from './hooks/useMarketStream';
+
+export default function App() {
+  const stream = useMarketStream();
+  const [selectedSymbol, setSelectedSymbol] = useState('AAPL');
+  const [selectedAccountId, setSelectedAccountId] = useState('acc_cash_01');
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [mode, setMode] = useState<'LIVE' | 'REPLAY'>('LIVE');
+  const [replayClock, setReplayClock] = useState<ReplayClock | null>(null);
+
+  useEffect(() => { if (stream.replayClock) setReplayClock(stream.replayClock); }, [stream.replayClock]);
+
+  const accountList = Object.values(stream.accounts).filter((a) => mode === 'REPLAY' ? a.account_id.startsWith('acc_replay_') : !a.account_id.startsWith('acc_replay_'));
+
+  useEffect(() => {
+    if (accountList.length > 0 && !stream.accounts[selectedAccountId]) {
+      setSelectedAccountId(accountList[0].account_id);
+    }
+  }, [accountList.length, selectedAccountId, stream.accounts]);
+
+  const activeAccount = stream.accounts[selectedAccountId];
+  const accountPositions = Object.values(stream.positions).filter(
+    (p) => p.account_id === selectedAccountId,
+  );
+  const accountOrders = stream.orders.filter((o) => o.account_id === selectedAccountId);
+  const accountFills = stream.fills.filter((f) => f.account_id === selectedAccountId);
+
+  const handleAddSymbol = async (sym: string) => {
+    await api.subscribeSymbols([sym]);
+  };
+
+  const handleResetAccount = async () => {
+    if (!activeAccount) return;
+    if (!window.confirm(`确定重置「${activeAccount.name}」的资金、持仓和历史订单？`)) return;
+    const resetAcc = await api.resetAccount(activeAccount.account_id);
+    stream.resetLocalAccount(activeAccount.account_id, resetAcc);
+  };
+
+  return (
+    <div className="app-shell">
+      <HeaderBar
+        connected={stream.connected}
+        marketStatus={stream.marketStatus}
+        accounts={accountList}
+        selectedAccountId={selectedAccountId}
+        onSelectAccount={setSelectedAccountId}
+        alertCount={stream.alertEvents.length}
+        onOpenAlerts={() => setAlertsOpen(true)}
+        onResetAccount={handleResetAccount}
+      />
+
+      <div className="mode-switch"><button className={mode === 'LIVE' ? 'active' : ''} onClick={() => setMode('LIVE')}>实时模拟</button><button className={mode === 'REPLAY' ? 'active' : ''} onClick={() => setMode('REPLAY')}>历史回溯</button><span>{mode === 'REPLAY' ? '回溯订单和资金与实时沙盒隔离' : '实时行情与模拟账户'}</span></div>
+      <main className="workspace">
+        <WatchlistPanel
+          quotes={mode === 'REPLAY' ? stream.replayQuotes : stream.quotes}
+          selectedSymbol={selectedSymbol}
+          onSelectSymbol={setSelectedSymbol}
+          onAddSymbol={handleAddSymbol}
+        />
+
+        <ChartPanel
+          symbol={selectedSymbol}
+          quote={(mode === 'REPLAY' ? stream.replayQuotes : stream.quotes)[selectedSymbol]}
+          latestBar={stream.latestBars[`${mode}:${selectedSymbol}:1m`] ?? null}
+          latestIndicator={stream.latestIndicators[`${mode}:${selectedSymbol}:1m`] ?? null}
+          mode={mode}
+          replayEpoch={stream.replayClock?.epoch_id ?? 0}
+        />
+
+        <OrderTicket
+          account={activeAccount}
+          symbol={selectedSymbol}
+          quote={(mode === 'REPLAY' ? stream.replayQuotes : stream.quotes)[selectedSymbol]}
+          onOrderResult={() => {}}
+        />
+
+        <PortfolioTabs
+          account={activeAccount}
+          positions={accountPositions}
+          orders={accountOrders}
+          fills={accountFills}
+          onSelectSymbol={setSelectedSymbol}
+        />
+      </main>
+
+      <ReplayControls clock={replayClock} onClock={setReplayClock} onReturnLive={() => setMode('LIVE')} />
+      <AICoachPanel evaluations={stream.evaluations.filter((e) => e.mode === mode)} />
+
+      <AlertsDrawer
+        open={alertsOpen}
+        onClose={() => setAlertsOpen(false)}
+        defaultSymbol={selectedSymbol}
+        rules={stream.alertRules}
+        events={stream.alertEvents}
+        onRulesChange={stream.setAlertRules}
+      />
+    </div>
+  );
+}
